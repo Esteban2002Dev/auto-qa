@@ -7,7 +7,7 @@ import { QaVerdictEvaluator } from './qa-verdict-evaluator.js';
 import { sanitizeData, sanitizeText } from '../sanitize.js';
 import type { ReportLanguage } from '../report-language.js';
 import { renderReportMarkdown } from '../report-markdown.js';
-import type { RepositoryAliases } from '../pull-request-url.js';
+import { canonicalizePullRequestReferences, type RepositoryAliases } from '../pull-request-url.js';
 
 const initialStages = (): Record<string, QaExecutionStatus> => ({ COLLECT_CONTEXT: 'PENDING', REVIEW_CODE: 'PENDING', PLAN_TESTS: 'PENDING', EXECUTE_TESTS: 'PENDING', GENERATE_REPORT: 'PENDING' });
 const fallbackAudit = (ticketKey: string, limitation: string): StructuredAudit => ({ schemaVersion: AUDIT_SCHEMA_VERSION, ticketKey, analysisSummary: 'No valid AI audit was available.', requirements: [], acceptanceCriteria: [], technicalRisks: [], findings: [], testScenarios: [], potentialRegressions: [], visualValidationItems: [], dependenciesAndBlockers: [limitation], sources: [], limitations: [limitation], aiRecommendedVerdict: 'INSUFFICIENT_EVIDENCE', humanReviewRequired: true });
@@ -17,9 +17,9 @@ export class QaOrchestrator {
   async collect(issueKey: string): Promise<TicketContext> { return collectTicketContext(issueKey, this.tracker, this.repositoryAliases); }
   async audit(issueKey: string, executeTests = false): Promise<{ report: QaReport; markdown: string }> {
     const stages = initialStages(); let context: TicketContext;
-    try { context = await this.collect(issueKey); stages.COLLECT_CONTEXT = 'PASSED'; } catch (error) { stages.COLLECT_CONTEXT = 'FAILED'; throw error; }
+    try { context = await this.collect(issueKey); if (context.pullRequestReferences.length === 0 && this.sourceControl.findPullRequestReferences) { try { const references = canonicalizePullRequestReferences(await this.sourceControl.findPullRequestReferences(context.issue.key, [...new Set(Object.values(this.repositoryAliases))])); context = { ...context, pullRequestReferences: references, pullRequestUrls: references.flatMap(reference => reference.url ? [reference.url] : []) }; } catch { /* PR discovery remains best-effort when GitHub search is unavailable. */ } } stages.COLLECT_CONTEXT = 'PASSED'; } catch (error) { stages.COLLECT_CONTEXT = 'FAILED'; throw error; }
     const prs: PullRequest[] = []; const integrationLimitations: string[] = context.pullRequestReferences.filter(reference => !reference.url).map(reference => `Unresolved pull request reference (${reference.source}): ${reference.raw}`);
-    for (const url of context.pullRequestUrls) try { prs.push(await this.sourceControl.getPullRequest(url)); } catch (error) { integrationLimitations.push(`Pull request unavailable: ${errorMessage(error)}`); }
+    for (const url of context.pullRequestUrls) try { const pr = await this.sourceControl.getPullRequest(url); prs.push(pr); integrationLimitations.push(...(pr.limitations ?? [])); } catch (error) { integrationLimitations.push(`Pull request unavailable: ${errorMessage(error)}`); }
     let audit: StructuredAudit;
     try { audit = await this.ai.audit({ ticket: context.issue.key, context: sanitizeText(JSON.stringify({ issue: context.issue, parent: context.parent, comments: context.comments })), pullRequests: sanitizeData(prs), language: this.reportLanguage }); audit = prepareTestPlan(audit); stages.PLAN_TESTS = 'PASSED'; } catch (error) { const limitation = `Structured AI audit unavailable: ${errorMessage(error)}`; audit = fallbackAudit(context.issue.key, limitation); integrationLimitations.push(limitation); stages.PLAN_TESTS = 'BLOCKED'; }
     const codeWasAnalysed = prs.length > 0 && audit.sources.some(source => source.origin === 'GITHUB_PR' || source.origin === 'GITHUB_DIFF');

@@ -6,10 +6,10 @@ export type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | 'INFO';
 
 export interface Issue { key: string; summary: string; description: string; status: string | null; type: string | null; priority: string | null; parentKey: string | null; metadata: Record<string, string>; url?: string; }
 export interface IssueComment { id: string; author: string | null; created: string | null; text: string; }
-export interface ChangedFile { path: string; status: string; additions: number; deletions: number; patch: string | null; }
-export interface PullRequest { id: string; provider: string; repository: string; title: string; description: string | null; sourceBranch: string; targetBranch: string; commitSha: string; changedFiles: ChangedFile[]; url: string; }
+export interface ChangedFile { path: string; status: string; additions: number; deletions: number; patch: string | null; content?: string | null; }
+export interface PullRequest { id: string; provider: string; repository: string; title: string; description: string | null; sourceBranch: string; targetBranch: string; commitSha: string; changedFiles: ChangedFile[]; url: string; limitations?: string[]; }
 export interface ReviewedPullRequest { url: string; repository: string; number: number; commitSha: string | null; reviewStatus: 'REVIEWED' | 'PARTIAL' | 'BLOCKED'; }
-export type PullRequestReferenceSource = 'JIRA_FIELD' | 'JIRA_DESCRIPTION' | 'JIRA_COMMENT' | 'JIRA_DEVELOPMENT';
+export type PullRequestReferenceSource = 'JIRA_FIELD' | 'JIRA_DESCRIPTION' | 'JIRA_COMMENT' | 'JIRA_DEVELOPMENT' | 'GITHUB_SEARCH';
 export interface PullRequestReference { raw: string; source: PullRequestReferenceSource; sourceReference: string; owner: string | null; repository: string | null; number: number | null; url: string | null; }
 export interface TicketContext { issue: Issue; parent: Issue | null; comments: IssueComment[]; pullRequestUrls: string[]; pullRequestReferences: PullRequestReference[]; }
 export interface TestExecutionResult { name: string; scenarioId?: string; status: QaExecutionStatus; durationMs: number | null; error: string | null; evidence: string[]; }

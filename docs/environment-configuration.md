@@ -20,6 +20,8 @@ QA_JIRA_REQUIRE_APPROVAL=true
 
 `JIRA_PUBLISH_API_TOKEN` is used only by the Jira comment-publishing adapter; it never replaces `JIRA_READ_API_TOKEN`. A scoped Atlassian API token uses HTTP Basic authentication with `JIRA_AUTH_EMAIL` and must be created by that same account. Its Jira calls use `https://api.atlassian.com/ex/jira/${JIRA_CLOUD_ID}`.
 
+`QA_JIRA_REQUIRE_APPROVAL` defaults to `true`. In webhook audit mode Auto-QA saves the report, marks the job `PENDING_APPROVAL`, and does not write to Jira. An authorized human must publish the stored execution explicitly. Set it to `false` only to allow automatic publication, and only together with `QA_JIRA_PUBLISH_ENABLED=true` and `QA_WEBHOOK_PUBLISH_PLANS=true`. Debug mode never publishes.
+
 For the complete Auto-QA comment workflow, configure only these granular Jira scopes (the token UI may omit the `:jira` suffix in its labels):
 
 ```text

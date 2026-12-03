@@ -15,9 +15,9 @@ Available configuration:
 | `JIRA_CLOUD_ID` | Jira Cloud identifier used by the Atlassian API | Yes |
 | `JIRA_AUTH_EMAIL` | Authorized Jira technical account | Yes |
 | `JIRA_READ_API_TOKEN` | Scoped read-only Jira API token | Yes |
-| `JIRA_PUBLISH_API_TOKEN` | Reserved token for future Jira publishing | No |
-| `QA_JIRA_PUBLISH_ENABLED` | Reserved publishing switch; must remain `false` | No, defaults to `false` |
-| `QA_JIRA_REQUIRE_APPROVAL` | Reserved approval requirement; defaults to `true` | No |
+| `JIRA_PUBLISH_API_TOKEN` | Scoped token used only to publish/update Auto-QA comments | No |
+| `QA_JIRA_PUBLISH_ENABLED` | Enables Jira publication when webhook publishing is also enabled | No, defaults to `false` |
+| `QA_JIRA_REQUIRE_APPROVAL` | Requires explicit human approval before webhook publication | No, defaults to `true` |
 | `GITHUB_READ_API_TOKEN` | Read-only private PR access and higher GitHub API limits | No |
 | `QA_REPORT_LANGUAGE` | Default report language: `es` or `en` | No, defaults to `es` |
 
