@@ -18,6 +18,7 @@ export class SqliteWebhookHistoryAdapter implements WebhookHistoryPort {
   retryFailed(jobId: string): boolean { const result = this.db.prepare("UPDATE webhook_jobs SET status='PENDING', started_at=NULL, completed_at=NULL, error='Retry requested after failure' WHERE id=? AND status='FAILED'").run(jobId); return result.changes > 0; }
   getJob(jobId: string): WebhookJob | null { const row = this.db.prepare('SELECT * FROM webhook_jobs WHERE id=?').get(jobId) as Row | undefined; return row ? asJob(row) : null; }
   getJobByExecutionId(executionId: string): WebhookJob | null { const row = this.db.prepare('SELECT * FROM webhook_jobs WHERE execution_id=?').get(executionId) as Row | undefined; return row ? asJob(row) : null; }
+  findPendingApprovalJobs(ticketKey: string): WebhookJob[] { return (this.db.prepare("SELECT * FROM webhook_jobs WHERE ticket_key=? AND status='PENDING_APPROVAL' ORDER BY created_at DESC").all(ticketKey) as Row[]).map(asJob); }
   markPublished(executionId: string): boolean { const result = this.db.prepare("UPDATE webhook_jobs SET status='COMPLETED', completed_at=? WHERE execution_id=? AND status='PENDING_APPROVAL'").run(new Date().toISOString(), executionId); return result.changes > 0; }
   linkJiraComment(executionId: string, commentId: string): boolean { const result = this.db.prepare('UPDATE webhook_jobs SET jira_comment_id=? WHERE execution_id=? AND (jira_comment_id IS NULL OR jira_comment_id=?)').run(commentId, executionId, commentId); return result.changes > 0; }
   close(): void { this.db.close(); }

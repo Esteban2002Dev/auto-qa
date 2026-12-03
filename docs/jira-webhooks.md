@@ -75,7 +75,9 @@ Do not enable `audit` until the webhook is validated in `debug` mode and Claude 
 Publication additionally requires `QA_WEBHOOK_PUBLISH_PLANS=true`, `QA_JIRA_PUBLISH_ENABLED=true`, and `JIRA_PUBLISH_API_TOKEN`. With the default `QA_JIRA_REQUIRE_APPROVAL=true`, an audit job is persisted as `PENDING_APPROVAL` and no Jira write occurs. An account listed in `QA_COMMAND_ALLOWED_ACCOUNT_IDS` must add this exact comment to the same ticket:
 
 ```text
-@auto-qa publish <execution-id>
+@auto-qa publish
 ```
+
+When exactly one plan is `PENDING_APPROVAL` for that ticket, Auto-QA selects it automatically. If several plans are pending, use `@auto-qa publish <execution-id>` to select one safely.
 
 The command loads the stored report, keeps its `[AUTO-QA:<execution-id>]` marker, and publishes through the existing idempotent publisher. Set `QA_JIRA_REQUIRE_APPROVAL=false` only for explicitly authorized automatic publication. Debug mode never publishes.
