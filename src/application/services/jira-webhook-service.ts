@@ -12,6 +12,7 @@ const StudioPayloadSchema = z.object({ source: z.enum(['atlassian_studio', 'jira
 export const JiraWebhookPayloadSchema = z.union([NativePayloadSchema, StudioPayloadSchema]);
 export type JiraWebhookPayload = z.infer<typeof JiraWebhookPayloadSchema>;
 export interface WebhookSettings { mode: WebhookMode; publishPlans?: boolean; requireApproval?: boolean; projectKey: string; status: string; assigneeAccountIds: string[]; commandAllowedAccountIds: string[]; }
+export const jiraCommentText = (value: unknown): string => typeof value === 'string' ? value : Array.isArray(value) ? value.map(jiraCommentText).join('') : value !== null && typeof value === 'object' ? `${typeof (value as { text?: unknown }).text === 'string' ? (value as { text: string }).text : ''}${Array.isArray((value as { content?: unknown }).content) ? (value as { content: unknown[] }).content.map(jiraCommentText).join('\n') : ''}` : '';
 
 export class JiraWebhookService {
   constructor(private readonly tracker: IssueTrackerPort, private readonly history: WebhookHistoryPort, private readonly settings: WebhookSettings, private readonly orchestrator?: QaOrchestrator, private readonly reports?: ReportStoragePort, private readonly publisher?: JiraCommentPublisher, private readonly logger = new Logger()) {}
@@ -52,6 +53,6 @@ export class JiraWebhookService {
   private isStudioPayload(payload: JiraWebhookPayload): payload is z.infer<typeof StudioPayloadSchema> { return 'source' in payload; }
   private isAutoQaComment(value: unknown): boolean { return typeof value === 'string' ? /\[AUTO-QA:[^\]]+\]/.test(value) : Array.isArray(value) ? value.some(item => this.isAutoQaComment(item)) : value !== null && typeof value === 'object' ? Object.values(value).some(item => this.isAutoQaComment(item)) : false; }
   private commandAllowed(payload: JiraWebhookPayload): boolean { if (this.isStudioPayload(payload)) return false; const author = payload.comment?.author?.accountId; return Boolean(author && this.settings.commandAllowedAccountIds.includes(author)); }
-  private reviewCommand(payload: JiraWebhookPayload): boolean { return !this.isStudioPayload(payload) && /^@auto-qa review$/im.test(typeof payload.comment?.body === 'string' ? payload.comment.body.trim() : ''); }
-  private publicationCommand(payload: JiraWebhookPayload): string | null { if (!this.commandAllowed(payload) || this.isStudioPayload(payload)) return null; const match = /^@auto-qa publish ([a-zA-Z0-9-]+)$/im.exec(typeof payload.comment?.body === 'string' ? payload.comment.body.trim() : ''); return match?.[1] ?? null; }
+  private reviewCommand(payload: JiraWebhookPayload): boolean { return !this.isStudioPayload(payload) && /^@auto-qa review$/im.test(jiraCommentText(payload.comment?.body).trim()); }
+  private publicationCommand(payload: JiraWebhookPayload): string | null { if (!this.commandAllowed(payload) || this.isStudioPayload(payload)) return null; const match = /^@auto-qa publish ([a-zA-Z0-9-]+)$/im.exec(jiraCommentText(payload.comment?.body).trim()); return match?.[1] ?? null; }
 }
