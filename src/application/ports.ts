@@ -3,7 +3,7 @@ import type { Issue, IssueComment, PullRequest, PullRequestReference, QaReport, 
 export interface IssueTrackerPort { getIssue(issueKey: string): Promise<Issue>; getComments(issueKey: string): Promise<IssueComment[]>; getParentIssue(issue: Issue): Promise<Issue | null>; getLatestStatusTransition?(issueKey: string, status: string): Promise<{ id: string; occurredAt: string } | null>; getDevelopmentPullRequestReferences?(issue: Issue): Promise<PullRequestReference[]>; }
 export interface SourceControlPort { getPullRequest(url: string): Promise<PullRequest>; findPullRequestReferences?(ticketKey: string, repositories: string[]): Promise<PullRequestReference[]>; }
 export interface AiAgentPort { audit(input: { ticket: string; context: string; pullRequests: PullRequest[]; language: ReportLanguage }): Promise<StructuredAudit>; }
-export interface TestExecutorPort { execute(options: { project?: string; grep?: string; scenarios?: StructuredAudit['testScenarios'] }): Promise<TestExecutionResult[]>; }
+export interface TestExecutorPort { execute(options: { project?: string; grep?: string; scenarios?: StructuredAudit['testScenarios']; tests?: import('../domain/execution.js').RegisteredTest[]; evidenceDirectory?: string }): Promise<TestExecutionResult[]>; }
 export interface ReportStoragePort { save(report: QaReport, markdown: string): Promise<{ jsonPath: string; markdownPath: string }>; load?(jsonPath: string): Promise<QaReport>; }
 export interface JiraCommentDocument { type: 'doc'; version: 1; content: unknown[]; }
 export interface JiraPublishedComment { id: string; body: JiraCommentDocument; authorAccountId: string | null; }

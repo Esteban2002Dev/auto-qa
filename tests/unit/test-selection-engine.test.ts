@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TestRegistry } from '../../src/application/test-registry.js';
+import { SafeExecutionPolicy } from '../../src/application/services/safe-execution-policy.js';
+import { TestSelectionEngine } from '../../src/application/services/test-selection-engine.js';
+import type { ExecutionPolicyContext, RegisteredTest } from '../../src/domain/execution.js';
+const scenario = { id: 'TS-1', title: 'Misleading title', description: '', relatedRequirementIds: ['REQ-1'], priority: 'HIGH' as const, testType: 'FUNCTIONAL' as const, preconditions: [], steps: ['Open'], expectedResult: 'Works', recommendedExecutor: 'PLAYWRIGHT' as const, executionStatus: 'NOT_EXECUTED' as const };
+const pr = { id: '1', provider: 'github', repository: 'org/app', title: '', description: null, sourceBranch: '', targetBranch: '', commitSha: 'sha', url: 'https://github.com/org/app/pull/1', changedFiles: [{ path: 'src/payments/page.ts', status: 'modified', additions: 1, deletions: 0, patch: null }] };
+const entry: RegisteredTest = { id: 'PAYMENT_READ', executor: 'PLAYWRIGHT', domain: 'payments', repositories: ['org/app'], modules: ['payments'], affectedPathPatterns: ['src/payments/*'], requirementIds: ['REQ-1'], access: 'READ_ONLY', environment: 'local', fixtures: [], autoApproved: true, file: 'tests/demo.spec.ts', title: 'local payment reads' };
+const select = (entries: RegisteredTest[] = [entry], policy: ExecutionPolicyContext = { environment: 'local', environmentAuthorized: true }) => new TestSelectionEngine(new TestRegistry(entries), new SafeExecutionPolicy()).select({ scenarios: [scenario], pullRequests: [pr], contextVersion: 'demo-v1', policy });
+test('selects only metadata-backed coverage, never a scenario title', () => { const plan = select(); assert.deepEqual(plan.selected[0].reasons, ['requirement:REQ-1', 'path:src/payments/page.ts']); assert.equal(plan.selected[0].confidence, 'HIGH'); });
+test('records a scenario without registered coverage', () => { const plan = select([]); assert.deepEqual(plan.uncoveredScenarioIds, ['TS-1']); });
+test('blocks write tests without a verified authorization', () => { const plan = select([{ ...entry, id: 'PAYMENT_WRITE', access: 'WRITE', fixtures: ['demo-fixture'] }]); assert.equal(plan.blocked[0].status, 'BLOCKED'); assert.match(plan.blocked[0].blockReason!, /Write test lacks/); });
+test('allows write tests only with exact environment, fixture and operation authorization', () => { const plan = select([{ ...entry, id: 'PAYMENT_WRITE', access: 'WRITE', fixtures: ['demo-fixture'] }], { environment: 'local', environmentAuthorized: true, writeAuthorization: { environments: ['local'], fixtures: ['demo-fixture'], operations: ['WRITE'] } }); assert.equal(plan.selected[0].status, 'AUTHORIZED'); });
