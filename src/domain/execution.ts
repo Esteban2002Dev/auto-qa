@@ -16,6 +16,7 @@ export interface RegisteredTest {
   autoApproved: boolean;
   file?: string;
   title?: string;
+  project?: string;
 }
 export type SelectionConfidence = 'HIGH' | 'MEDIUM' | 'NONE';
 export interface PlannedTest { scenarioId: string; testId: string; confidence: SelectionConfidence; reasons: string[]; status: 'AUTHORIZED' | 'BLOCKED'; blockReason?: string; }

@@ -14,7 +14,10 @@ export class TestSelectionEngine {
         const req = scenario.relatedRequirementIds.filter(id => test.requirementIds.includes(id));
         const paths = changed.filter(path => test.affectedPathPatterns.some(pattern => pathMatches(pattern, path)));
         // A title is intentionally never selection evidence.
-        const confidence = req.length > 0 && paths.length > 0 ? 'HIGH' as const : req.length > 0 || paths.length > 0 ? 'MEDIUM' as const : 'NONE' as const;
+        // Path-only selection is allowed only for tests that deliberately have no
+        // requirement mapping. A test mapped to REQ-A must not silently approve REQ-B.
+        const eligible = req.length > 0 || (test.requirementIds.length === 0 && paths.length > 0);
+        const confidence = !eligible ? 'NONE' as const : req.length > 0 && paths.length > 0 ? 'HIGH' as const : 'MEDIUM' as const;
         return { test, reasons: [...req.map(id => `requirement:${id}`), ...paths.map(path => `path:${path}`)], confidence };
       }).filter(candidate => candidate.confidence !== 'NONE');
       if (!candidates.length) { uncoveredScenarioIds.push(scenario.id); continue; }
