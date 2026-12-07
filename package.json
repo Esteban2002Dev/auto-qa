@@ -6,7 +6,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:unit": "node --import tsx --test tests/unit/**/*.test.ts",
+    "test:integration": "node --import tsx --test tests/integration/**/*.test.ts",
     "test:e2e": "playwright test",
+    "test:demo": "playwright test tests/demo-execution.spec.ts --project=chromium",
     "qa:ticket": "tsx src/presentation/cli/qa-ticket.ts",
     "qa:audit": "tsx src/presentation/cli/qa-audit.ts",
     "qa:run": "tsx src/presentation/cli/qa-run.ts",

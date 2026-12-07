@@ -67,6 +67,7 @@ The SQLite database stores event IDs, QA cycle IDs, jobs, execution IDs, and rep
 | --- | --- |
 | `debug` | Stores an explicit `SIMULATED` job. It never invokes Claude. |
 | `audit` | Queues the existing `QaOrchestrator` audit without Playwright or Jira publishing. |
+| `execute` | Runs only catalogued tests selected from requirement IDs and changed paths. It remains blocked unless its environment is explicitly authorized. |
 
 Do not enable `audit` until the webhook is validated in `debug` mode and Claude Code has an authorized local session.
 

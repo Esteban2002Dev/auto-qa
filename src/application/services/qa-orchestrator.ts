@@ -8,12 +8,16 @@ import { sanitizeData, sanitizeText } from '../sanitize.js';
 import type { ReportLanguage } from '../report-language.js';
 import { renderReportMarkdown } from '../report-markdown.js';
 import { canonicalizePullRequestReferences, type RepositoryAliases } from '../pull-request-url.js';
+import { TestRegistry, defaultTestRegistry } from '../test-registry.js';
+import { SafeExecutionPolicy } from './safe-execution-policy.js';
+import { TestSelectionEngine } from './test-selection-engine.js';
+import type { ExecutionPolicyContext } from '../../domain/execution.js';
 
 const initialStages = (): Record<string, QaExecutionStatus> => ({ COLLECT_CONTEXT: 'PENDING', REVIEW_CODE: 'PENDING', PLAN_TESTS: 'PENDING', EXECUTE_TESTS: 'PENDING', GENERATE_REPORT: 'PENDING' });
 const fallbackAudit = (ticketKey: string, limitation: string): StructuredAudit => ({ schemaVersion: AUDIT_SCHEMA_VERSION, ticketKey, analysisSummary: 'No valid AI audit was available.', requirements: [], acceptanceCriteria: [], technicalRisks: [], findings: [], testScenarios: [], potentialRegressions: [], visualValidationItems: [], dependenciesAndBlockers: [limitation], sources: [], limitations: [limitation], aiRecommendedVerdict: 'INSUFFICIENT_EVIDENCE', humanReviewRequired: true });
 
 export class QaOrchestrator {
-  constructor(private readonly tracker: IssueTrackerPort, private readonly sourceControl: SourceControlPort, private readonly ai: AiAgentPort, private readonly tests: TestExecutorPort, private readonly storage: ReportStoragePort, private readonly verdictEvaluator = new QaVerdictEvaluator(), private readonly reportLanguage: ReportLanguage = 'es', private readonly repositoryAliases: RepositoryAliases = {}) {}
+  constructor(private readonly tracker: IssueTrackerPort, private readonly sourceControl: SourceControlPort, private readonly ai: AiAgentPort, private readonly tests: TestExecutorPort, private readonly storage: ReportStoragePort, private readonly verdictEvaluator = new QaVerdictEvaluator(), private readonly reportLanguage: ReportLanguage = 'es', private readonly repositoryAliases: RepositoryAliases = {}, private readonly registry: TestRegistry = defaultTestRegistry, private readonly executionPolicy: ExecutionPolicyContext = { environment: 'local', environmentAuthorized: false }) {}
   async collect(issueKey: string): Promise<TicketContext> { return collectTicketContext(issueKey, this.tracker, this.repositoryAliases); }
   async audit(issueKey: string, executeTests = false): Promise<{ report: QaReport; markdown: string }> {
     const stages = initialStages(); let context: TicketContext;
@@ -25,11 +29,16 @@ export class QaOrchestrator {
     const codeWasAnalysed = prs.length > 0 && audit.sources.some(source => source.origin === 'GITHUB_PR' || source.origin === 'GITHUB_DIFF');
     stages.REVIEW_CODE = context.pullRequestReferences.length === 0 ? 'SKIPPED' : codeWasAnalysed ? 'PASSED' : 'BLOCKED';
     if (context.pullRequestReferences.length > 0 && !codeWasAnalysed) integrationLimitations.push('Pull request code was not confirmed as analysed by the validated audit.');
+    const executionPlan = new TestSelectionEngine(this.registry, new SafeExecutionPolicy()).select({ scenarios: audit.testScenarios, pullRequests: prs, contextVersion: 'none', policy: this.executionPolicy });
     let testResults: TestExecutionResult[] = [];
-    if (executeTests) { try { testResults = await this.tests.execute({ scenarios: audit.testScenarios }); audit = applyTestResults(audit, testResults); stages.EXECUTE_TESTS = testResults.some(result => result.status === 'FAILED') ? 'FAILED' : 'PASSED'; } catch (error) { integrationLimitations.push(`Test execution failed: ${errorMessage(error)}`); stages.EXECUTE_TESTS = 'FAILED'; } } else stages.EXECUTE_TESTS = 'SKIPPED';
+    if (executeTests) { try {
+      const executable = executionPlan.selected.map(item => this.registry.get(item.testId)!).filter(Boolean);
+      if (!executable.length) { stages.EXECUTE_TESTS = executionPlan.blocked.length ? 'BLOCKED' : 'SKIPPED'; integrationLimitations.push(executionPlan.blocked.map(item => item.blockReason).filter(Boolean).join('; ') || 'No authorized registered tests cover this ticket.'); }
+      else { testResults = await this.tests.execute({ scenarios: audit.testScenarios, tests: executable, evidenceDirectory: `test-results/${randomUUID()}` }); const scenarioByTest = new Map(executionPlan.selected.map(item => [item.testId, item.scenarioId])); testResults = testResults.map(result => ({ ...result, scenarioId: result.testId ? scenarioByTest.get(result.testId) : result.scenarioId })); audit = applyTestResults(audit, testResults); stages.EXECUTE_TESTS = testResults.some(result => result.status === 'FAILED') ? 'FAILED' : 'PASSED'; }
+    } catch (error) { integrationLimitations.push(`Test execution failed: ${errorMessage(error)}`); stages.EXECUTE_TESTS = 'FAILED'; } } else stages.EXECUTE_TESTS = 'SKIPPED';
     stages.GENERATE_REPORT = 'PASSED'; const executionStatus: ExecutionStatus = Object.values(stages).includes('FAILED') ? 'FAILED' : Object.values(stages).includes('BLOCKED') ? 'BLOCKED' : 'COMPLETED';
     const qaVerdict = this.verdictEvaluator.evaluate(audit, testResults); const limitations = [...audit.limitations, ...integrationLimitations]; const pullRequests = reviewedPullRequests(context, prs, audit);
-    const report = sanitizeData<QaReport>({ schemaVersion: audit.schemaVersion, ticketKey: context.issue.key, summary: context.issue.summary, executionId: randomUUID(), executionStatus, qaVerdict, aiRecommendedVerdict: audit.aiRecommendedVerdict, humanReviewRequired: audit.humanReviewRequired || qaVerdict !== 'READY', reportLanguage: this.reportLanguage, pullRequests, requirements: audit.requirements, acceptanceCriteria: audit.acceptanceCriteria, findings: audit.findings, testScenarios: audit.testScenarios, limitations, sources: audit.sources, testResults, evidence: [], generatedAt: new Date().toISOString(), stages, stageResults: stages });
+    const report = sanitizeData<QaReport>({ schemaVersion: audit.schemaVersion, ticketKey: context.issue.key, summary: context.issue.summary, executionId: randomUUID(), executionStatus, qaVerdict, aiRecommendedVerdict: audit.aiRecommendedVerdict, humanReviewRequired: audit.humanReviewRequired || qaVerdict !== 'READY', reportLanguage: this.reportLanguage, pullRequests, requirements: audit.requirements, acceptanceCriteria: audit.acceptanceCriteria, findings: audit.findings, testScenarios: audit.testScenarios, limitations, sources: audit.sources, testResults, evidence: testResults.flatMap(result => result.evidence.map(path => ({ type: path.includes('trace') ? 'TRACE' as const : path.includes('screenshot') ? 'SCREENSHOT' as const : 'REPORT' as const, path }))), executionPlan, contextVersion: executionPlan.contextVersion, generatedAt: new Date().toISOString(), stages, stageResults: stages });
     return { report, markdown: renderReportMarkdown(report) };
   }
   async save(report: QaReport, markdown: string) { return this.storage.save(report, markdown); }

@@ -1,4 +1,4 @@
-export type WebhookMode = 'debug' | 'audit';
+export type WebhookMode = 'debug' | 'audit' | 'execute';
 export type WebhookTrigger = 'QA_TRANSITION' | 'QA_ASSIGNMENT' | 'MANUAL_COMMENT';
 export type WebhookJobStatus = 'PENDING' | 'RUNNING' | 'SIMULATED' | 'COMPLETED' | 'PENDING_APPROVAL' | 'FAILED' | 'BLOCKED';
 export interface WebhookEvent { eventId: string; receivedAt: string; occurredAt: string; ticketKey: string; ticketId: string; trigger: WebhookTrigger; cycleId: string; assigneeAccountId: string | null; }
